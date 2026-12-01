@@ -282,10 +282,16 @@ export class MicrioMain extends MicrioElement<MainProps> {
 			(i) => !i.opts?.isEmbed && (!!i.$data?.markers?.length || !!micrio.spaceData)
 		);
 
-		this.#syncImageLayer(this.#embedElements, 'micrio-image-embeds', 'embeds', $visible,
+		// Embeds of the current image are mounted as soon as it is placed (not only once visible), so its
+		// embedded layers are registered in time for the engine to load them before the image is shown.
+		const $current = micrio.$current;
+		const embedImages = $current && $current._placed && !$current._noImage && !$current.opts?.isEmbed && !$visible.includes($current)
+			? [...$visible, $current] : $visible;
+		this.#syncImageLayer(this.#embedElements, 'micrio-image-embeds', 'embeds', embedImages,
 			micrio.getAttribute('data-embeds') != 'false',
 			(i) => !!i.$data?.embeds?.length
 		);
+		for (const img of embedImages) this.#embedElements.get(img.id)?.toggleAttribute('data-pending', !$visible.includes(img));
 
 		this.#show('controls', showControls, () =>
 			createElement('micrio-controls', { setProps: { hasAudio: hasAudio || !!(videoSrc && video && !video.muted) } }) as MicrioElement

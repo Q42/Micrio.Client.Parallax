@@ -297,6 +297,15 @@ export default class Image {
 		return this.#canvas.is360 ? 0 : (this._parallax - 1) * (this.#canvas.view._centerY - .5);
 	}
 
+	/**
+	 * Whether this is an embedded image layer that, like the main image, must have its base tile
+	 * loaded before its canvas is shown. Excludes videos, zoom-gated (`fromScale`) and hidden embeds.
+	 * @internal
+	 */
+	_isLayer(): boolean {
+		return this._localIdx > 0 && !this._isVideo && this.#fromScale === 0 && this.opacity > 0;
+	}
+
 	/** Determines if this image should be rendered in the current frame. @internal */
 	_shouldRender(): boolean {
 		if (this.#fromScale > 0 && this.#fromScale > this.#canvas.camera._scale) return false;

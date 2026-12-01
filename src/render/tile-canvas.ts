@@ -348,6 +348,36 @@ export class TileCanvas {
 		return !this.#areaAniPaused && this.#areaAniPerc < 1;
 	}
 
+	/** Whether this canvas waits for the base tiles of its embedded layers before fading in. */
+	#gatesLayers(): boolean {
+		return !this._noImage && !this.is360 && !this.isOmni && !this.#isGallerySwitch;
+	}
+
+	/** Whether the main image and all layers have their base tile loaded (or failed to load, for layers). */
+	#layersReady(): boolean {
+		if (!this.images[0]?._gotBase) return false;
+		for (let i = 1; i < this.images.length; i++) {
+			const im = this.images[i];
+			if (im._isLayer() && im._gotBase === 0 && !this.main._isTileFailed(im._endOffset - 1)) return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether this canvas is still waiting for base tiles before it can be shown.
+	 * Used to keep the viewer in a loading state until all layers are available.
+	 * @internal
+	 */
+	_awaitingBase(): boolean {
+		if (this.#isReady || !this.#gatesLayers() || this.#isHidden()) return false;
+		const m = this.main;
+		for (let i = 0; i < this.images.length; i++) {
+			const im = this.images[i], base = im._endOffset - 1;
+			if ((i === 0 || im._isLayer()) && !m._hasTileTexture(base) && !m._isTileFailed(base)) return true;
+		}
+		return false;
+	}
+
 	/** Checks if the canvas is effectively hidden. */
 	#isHidden(): boolean {
 		return (this._targetOpacity === 0 && this._opacity === 0)
@@ -390,6 +420,9 @@ export class TileCanvas {
 			const image = this.#renderOrder[i];
 			if (!image._shouldRender()) {
 				if (image._doRender) m._setImageVisible(image, image._doRender = false);
+				// Like the main image, always load the base tile of layers, even when they are out of view
+				if (this.#gatesLayers() && image._isLayer() && image._gotBase === 0 && !m._isTileFailed(image._endOffset - 1))
+					this._toDraw.push(image._endOffset - 1);
 			}
 			else {
 				if (image._localIdx > 0 && !image._doRender) m._setImageVisible(image, image._doRender = true);
@@ -434,6 +467,7 @@ export class TileCanvas {
 		}
 
 		const r = this.#rect;
+		let gotBase = false;
 		for (let j = 0; j < this._toDraw.length; j++) {
 			const i: number = this._toDraw[j];
 			this.#setTile(i);
@@ -457,9 +491,11 @@ export class TileCanvas {
 				r.x, r.y, opa * this.#bOpacity * r.image.opacity, animating, r.layer === r.image._targetLayer - 1)
 				&& isBaseTile) {
 				r.image._gotBase = m.now;
-				if (!this.#isReady) this._fadeIn();
+				gotBase = true;
 			}
 		}
+
+		if (!this.#isReady && (this.#gatesLayers() ? this.#layersReady() : gotBase)) this._fadeIn();
 
 		if (this.#childrenDirty) {
 			this.#children.sort((a, b) => a.zIndex > b.zIndex ? 1 : a.zIndex < b.zIndex ? -1 : 0);
