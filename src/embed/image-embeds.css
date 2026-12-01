@@ -2,3 +2,8 @@
 micrio-image-embeds>* {
 	pointer-events: all;
 }
+
+/* Mounted early so GL layers can load, but kept hidden until the image is shown */
+micrio-image-embeds[data-pending] {
+	visibility: hidden;
+}

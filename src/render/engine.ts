@@ -36,6 +36,8 @@ interface TileEntry {
 	_deleteAt?: number;
 	/** @internal */
 	_timeoutId?: number;
+	/** Set when the tile failed to download. @internal */
+	_failed?: boolean;
 }
 
 interface CanvasEntry {
@@ -588,7 +590,21 @@ export class Engine {
 		this.#requests.set(i, src);
 		(inArchive ? archive._getImage(src) : loadTexture(src))
 			.then((img) => this.#gotTexture(i, img, ani, opts.noSmoothing))
-			.catch(() => this.#deleteRequest(i));
+			.catch(() => {
+				const t = this.#tiles.get(i);
+				if (t && !t._texture) t._failed = true;
+				this.#deleteRequest(i);
+			});
+	}
+
+	/** Whether the tile at the given index has a loaded texture. @internal */
+	_hasTileTexture(i: number): boolean {
+		return !!this.#tiles.get(i)?._texture;
+	}
+
+	/** Whether the tile at the given index failed to download. @internal */
+	_isTileFailed(i: number): boolean {
+		return !!this.#tiles.get(i)?._failed;
 	}
 
 	/** @internal */
@@ -617,7 +633,13 @@ export class Engine {
 			tile._timeoutId = undefined;
 		}
 
-		if (!this.#requests.size) this.micrio._loading.set(false);
+		if (!this.#requests.size && !this.#awaitingBase()) this.micrio._loading.set(false);
+	}
+
+	/** Whether any canvas is still waiting for the base tiles of its image or layers. @internal */
+	#awaitingBase(): boolean {
+		for (let i = 0; i < this._canvases.length; i++) if (this._canvases[i]._awaitingBase()) return true;
+		return false;
 	}
 
 	/** @internal */
